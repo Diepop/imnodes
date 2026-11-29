@@ -1,6 +1,5 @@
 #pragma once
 
-#define IMGUI_DEFINE_MATH_OPERATORS
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -287,9 +286,13 @@ struct ImNodesEditorContext
         : Nodes(), Pins(), Links(), ZoomScale(1.f), Panning(0.f, 0.f), SelectedNodeIndices(),
            SelectedLinkIndices(), SelectedNodeOffsets(), PrimaryNodeOffset(0.f, 0.f), ClickInteraction(),
           MiniMapEnabled(false), MiniMapSizeFraction(0.0f), MiniMapNodeHoveringCallback(NULL),
-          MiniMapNodeHoveringCallbackUserData(NULL), MiniMapScaling(0.0f)
+          MiniMapNodeHoveringCallbackUserData(NULL), MiniMapScaling(0.0f), ImGuiCtx(NULL)
     {
     }
+
+    // The zoomed ImGui context this editor draws into, one per editor: several editors drawn in the same frame
+    // would otherwise run several frames on a shared one. Created by BeginNodeEditor, freed with the editor.
+    ImGuiContext* ImGuiCtx;
 };
 
 struct ImNodesContext

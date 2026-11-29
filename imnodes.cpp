@@ -1718,8 +1718,7 @@ void EndPinAttribute()
 
 void Initialize(ImNodesContext* context)
 {
-    context->NodeEditorImgCtx = ImGui::CreateContext(ImGui::GetIO().Fonts);
-    context->NodeEditorImgCtx->IO.IniFilename = nullptr;
+    context->NodeEditorImgCtx = nullptr; // The current editor's, see ImNodesEditorContext::ImGuiCtx.
     context->OriginalImgCtx = nullptr;
 
     context->CanvasOriginalOrigin = ImVec2(0.0f, 0.0f);
@@ -1742,7 +1741,6 @@ void Initialize(ImNodesContext* context)
 void Shutdown(ImNodesContext* ctx)
 {
     EditorContextFree(ctx->DefaultEditorCtx);
-    ImGui::DestroyContext(ctx->NodeEditorImgCtx);
 }
 
 // [SECTION] minimap
@@ -2084,6 +2082,13 @@ ImNodesEditorContext* EditorContextCreate()
 
 void EditorContextFree(ImNodesEditorContext* ctx)
 {
+    if (ctx->ImGuiCtx != NULL)
+    {
+        ImGuiContext* current = ImGui::GetCurrentContext();
+        ImGui::DestroyContext(ctx->ImGuiCtx);
+        if (current != ctx->ImGuiCtx)
+            ImGui::SetCurrentContext(current);
+    }
     ctx->~ImNodesEditorContext();
     ImGui::MemFree(ctx);
 }
@@ -2111,7 +2116,7 @@ void EditorContextMoveToNode(const int node_id)
     editor.Panning.y = -node.Origin.y;
 }
 
-ImGuiContext* GetNodeEditorImGuiContext() { return GImNodes->NodeEditorImgCtx; }
+ImGuiContext* GetNodeEditorImGuiContext() { return EditorContextGet().ImGuiCtx; }
 
 void SetImGuiContext(ImGuiContext* ctx) { ImGui::SetCurrentContext(ctx); }
 
@@ -2284,18 +2289,31 @@ void BeginNodeEditor()
         ImVec2 canvas_size = ImGui::GetContentRegionAvail();
         GImNodes->CanvasOriginalOrigin = ImGui::GetCursorScreenPos();
         GImNodes->OriginalImgCtx = ImGui::GetCurrentContext();
+        if (editor.ImGuiCtx == NULL)
+        {
+            editor.ImGuiCtx = ImGui::CreateContext(ImGui::GetIO().Fonts);
+            editor.ImGuiCtx->IO.IniFilename = nullptr;
+            ImGui::SetCurrentContext(GImNodes->OriginalImgCtx);
+        }
+        GImNodes->NodeEditorImgCtx = editor.ImGuiCtx;
 
-        // Copy config settings in IO from main context, avoiding input fields
+        // Copy config settings in IO from main context, avoiding input fields. The configuration ends with the
+        // backend identifiers (SetPlatformImeDataFn, which used to follow them, moved to ImGuiPlatformIO in 1.91.1).
         memcpy(
             (void*)&GImNodes->NodeEditorImgCtx->IO,
             (void*)&GImNodes->OriginalImgCtx->IO,
-            offsetof(ImGuiIO, SetPlatformImeDataFn) +
-                sizeof(GImNodes->OriginalImgCtx->IO.SetPlatformImeDataFn));
+            offsetof(ImGuiIO, BackendLanguageUserData) +
+                sizeof(GImNodes->OriginalImgCtx->IO.BackendLanguageUserData));
 
         GImNodes->NodeEditorImgCtx->IO.BackendPlatformUserData = nullptr;
         GImNodes->NodeEditorImgCtx->IO.BackendRendererUserData = nullptr;
         GImNodes->NodeEditorImgCtx->IO.IniFilename = nullptr;
         GImNodes->NodeEditorImgCtx->IO.ConfigInputTrickleEventQueue = false;
+#ifdef IMGUI_HAS_DOCK
+        // The canvas is a single window: no docking, no platform windows (ImGui asserts on them without a backend).
+        GImNodes->NodeEditorImgCtx->IO.ConfigFlags &=
+            ~(ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_ViewportsEnable);
+#endif
         GImNodes->NodeEditorImgCtx->IO.DisplaySize = ImMax(canvas_size / editor.ZoomScale, ImVec2(0, 0));
         GImNodes->NodeEditorImgCtx->Style = GImNodes->OriginalImgCtx->Style;
 
@@ -2933,7 +2951,8 @@ void EditorContextSetZoom(float zoom_scale, ImVec2 zoom_centering_pos)
     editor.Panning += zoom_centering_pos / new_zoom - zoom_centering_pos / editor.ZoomScale;
 
     // Fix mouse position
-    GImNodes->NodeEditorImgCtx->IO.MousePos *= editor.ZoomScale / new_zoom;
+    if (editor.ImGuiCtx != NULL)
+        editor.ImGuiCtx->IO.MousePos *= editor.ZoomScale / new_zoom;
 
     editor.ZoomScale = new_zoom;
 }
