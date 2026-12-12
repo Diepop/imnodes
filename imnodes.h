@@ -391,6 +391,8 @@ void ClearLinkSelection();
 // Preconditions listed above can be checked via IsNodeSelected/IsLinkSelected if not already
 // known.
 void SelectNode(int node_id);
+// Draws the node on top of the others, like clicking it does.
+void BringNodeToFront(int node_id);
 void ClearNodeSelection(int node_id);
 bool IsNodeSelected(int node_id);
 void SelectLink(int link_id);

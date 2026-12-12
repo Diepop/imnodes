@@ -3079,6 +3079,17 @@ void SelectNode(int node_id)
     SelectObject(editor.Nodes, editor.SelectedNodeIndices, node_id);
 }
 
+void BringNodeToFront(int node_id)
+{
+    ImNodesEditorContext& editor = EditorContextGet();
+    const int node_idx = ObjectPoolFind(editor.Nodes, node_id);
+    if (const int* const elem = editor.NodeDepthOrder.find(node_idx); elem != editor.NodeDepthOrder.end())
+    {
+        editor.NodeDepthOrder.erase(elem);
+        editor.NodeDepthOrder.push_back(node_idx);
+    }
+}
+
 void SelectLink(int link_id)
 {
     ImNodesEditorContext& editor = EditorContextGet();
